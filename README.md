@@ -2,8 +2,8 @@
 
 **How certain a Swedish speaker sounds**, per utterance and word by word. Tvek labels each utterance **certain**, **uncertain**
 (hesitant, unsure, guessing, trailing off) or **no claim** (a question, a backchannel, a greeting), and gives a running curve over the
-words, so you can see where the doubt sets in. It listens to the voice, not only the words: on Swedish dialogue sessions it has not
-been trained on, it separates certain from uncertain utterances at **AUC 0.82** (cross-validated by session), where text-only LLM
+words of how uncertain the speech has sounded so far (it does not single out the uncertain word). It uses both the voice and the
+words (corrected 2026-12-26; earlier versions said that it mainly listens). On Swedish dialogue sessions it has not been trained on, it separates certain from uncertain utterances at **AUC 0.82** (cross-validated by session), where text-only LLM
 judgements of the same kind of utterances reached 0.62. *Tvek* is Swedish for hesitation.
 
 **Version 1.2** (2026-11-21) ships **CertNet v7**, trained on face-to-face dialogue, radio interviews and a far-field three-party quiz
@@ -49,7 +49,9 @@ for u in det.score_file("interview.wav", words, channel=0):
 - **One speaker per call, all their words at once.** Prosody is normalised over the speaker's utterances in the call (about 10 or more
   are needed), as a listener calibrates to a voice. For a stereo dialogue, score each channel with its own words.
 - **Word times** come from a forced aligner (MFA, WhisperX, a Praat TextGrid); the words themselves matter for a few cues (hedges such
-  as *kanske*, *nog*, *jag tror*, final fillers), but the model mainly listens.
+  as *kanske*, *nog*, *jag tror*, final function words and fillers). Four such word counts alone reach AUC 0.72, so check the transcript.
+- **One channel per speaker** if you have it: the model also hears the 1.2 s after the last word, and in a mixed recording that may be the other
+  speaker.
 - The curve is causal: the value after word *i* is computed from words 1..*i* only, so it can be read while the person speaks.
 
 ## How it works
@@ -80,6 +82,7 @@ past the last word, the final pitch slope). The model is **CertNet v7** of the K
 | CertNet (audio + prosody) | 0.81 |
 | **Tvek = CertNet + cue model** | **0.83** |
 
+(0.83 was measured with a cue model of 16 cues, two of them text-LLM votes; with the 14 shipped cues v7 has 0.82, below. Corrected 2026-12-26.)
 Each tagging round added about 0.02; other audio encoders (self-supervised VoxRex, the KB-Whisper encoder, emotion dimensions) did not
 improve it. (The table is v3 in its own cross-validation.)
 
@@ -105,10 +108,16 @@ interviewer's long, statement-like question *certain* where the listener heard *
 tags; on 15 earlier face-to-face-dialogue utterances shown again without saying so, the same listener gave the same label 8 times, so the labels
 themselves are noisy, especially between *no claim* and *uncertain*. Treat single labels as estimates and look at the probabilities.
 
+**What it is not** (reviews of December 2026, [docs/REPORT.md](docs/REPORT.md), section 6.2):
+- not a hesitation detector: only 22 % of the words a listener marked as uncertain are at or next to a filler, repeat, hesitation pause or lengthened word;
+- not a word label: inside uncertain utterances the curve finds the marked words at AUC 0.57 (0.5 = chance);
+- not a measure of knowledge: in the quiz game, sounding unsure did not go with worse guesses;
+- not tested on enough random speech: on 58 random podcast and radio clips the AUC was 0.70 (0.53–0.84, model v3), on 39 random interview clips 0.91.
+
 ## Report
 
 [docs/REPORT.md](docs/REPORT.md): the task, related work with references, the training data, the model, all results and what
-was tried, and the limitations.
+was tried, two reviews of what the scores can be used for (section 6.2), and the limitations.
 
 ## Licence
 

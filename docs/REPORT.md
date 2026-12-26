@@ -1,6 +1,6 @@
 # Tvek: detecting how certain a Swedish speaker sounds
 
-Joakim Gustafson (KTH Speech, Music and Hearing) with Claude Code. Status 2026-11-22. Model: CertNet v7 of the KTH svtx toolkit (Tvek 1.2;
+Joakim Gustafson (KTH Speech, Music and Hearing) with Claude Code. Status 2026-12-26 (section 6.2 and corrections). Model: CertNet v7 of the KTH svtx toolkit (Tvek 1.2;
 Tvek 1.0–1.1 shipped CertNet v3, still available with `model="v3"`).
 
 ## Abstract
@@ -11,8 +11,10 @@ normalised per speaker, through a small causal transformer, averaged with a cue 
 utterances of Swedish face-to-face dialogue with soft targets and 600 utterances tagged by ear in four rounds (two of them
 chosen by active learning).
 On held-out recording sessions it separates certain from uncertain utterances at **AUC 0.83** (cross-validated by session), against 0.62
-for text-only LLM judgements; on radio interviews, a domain it never saw, at **AUC 0.85** (random sample 0.91). The three-way label is
-weaker (50 % correct on interviews), and the labels themselves are noisy: one listener repeated 8 of 15 earlier labels.
+for text-only LLM judgements (0.83 is CertNet v3 with a cue model that included two text-LLM votes; the shipped v7 with 14 cues has 0.82); on radio interviews, a domain it never saw, at **AUC 0.85** (random sample 0.91). The three-way label is
+weaker (50 % correct on interviews), and the labels themselves are noisy: one listener repeated 8 of 15 earlier labels. Two reviews in December 2026
+(section 6.2) add that much of the skill is lexical (four word counts alone reach 0.72), that the curve does not locate uncertain words, that
+the score is no hesitation detector, and that the figure for random podcast and radio speech is not known.
 
 **Version 1.2 (CertNet v7)** adds a third speech style, a three-party estimation quiz game recorded with a far-field microphone array
 (Swedish and English), with 300 utterances tagged by ear and weak labels from the dialogue structure for the other 5,100 utterances. In
@@ -105,6 +107,9 @@ self-supervised VoxRex 0.79, KB-Whisper-large encoder 0.80, audEERING's dimensio
 / valence 0.81, VoxRex + self-supervised VoxRex 0.815, VoxRex + KB-Whisper 0.79. Each tagging round added about 0.02, the encoders
 nothing: the labels limit the model.
 
+*Corrected 2026-12-26:* the 0.83 for v3 with the cue model was measured with 16 cues, two of them text-LLM votes that the package does not
+have. With the 14 shipped cues, cross-validated as in section 6: 0.815 for v6 and 0.822 for v7.
+
 **Radio interviews** (never trained on; 120 utterances, half where the model was least sure and half at random):
 
 | Test | Certain / uncertain | AUC (95 % bootstrap interval) |
@@ -152,7 +157,8 @@ CertNet v6 on the Swedish games only; frown events (Py-Feat AU4); eye-tracker ga
 these hand-set weights are used as training targets: weights refitted on the tags would carry tag information across the folds.
 
 **Cross-validation.** 5 folds: the dialogue-corpus sessions as for v3, every 5th interview recording, and one quiz game per fold, so
-every number below comes from recordings the model never trained on; 3 seeds averaged; AUC certain vs uncertain on the tags.
+every number below comes from recordings the model never trained on (corrected 2026-12-26: except through one term of the weak labels, section 6.2);
+3 seeds averaged; AUC certain vs uncertain on the tags.
 
 | Configuration (same folds) | Dialogue (430) | Interviews (73) | Quiz game (238) | Quiz, Swedish | Quiz, English |
 | --- | --- | --- | --- | --- | --- |
@@ -206,9 +212,87 @@ where creak scores added to CertNet did not help, and with the creak detector's 
 the prosody leading into the word and by who is speaking, not by an estimated lung state (Knarr's docs/REPORT.md). Creak is therefore not
 used as a certainty cue.
 
+## 6.2 Reviews of 2026-12-22 and 2026-12-26: what the scores can and cannot be used for
+
+Two read-only reviews of the training code, the tests and the lab's use of the model. No model was retrained; the package is still 1.2.1 and
+its weights and code are unchanged. Intervals are 95 %, resampling speakers unless noted.
+
+**How good is it?** Recomputed on the 430 dialogue tags (v7, cross-validated by session):
+
+| Score or subset | Items | AUC certain vs uncertain |
+| --- | --- | --- |
+| CertNet v7, the network alone (0.822 with the 14-cue model, as Tvek outputs) | 430 | 0.817 [0.775, 0.857] |
+| counts of hedges, boosters and final function words or fillers only (4 numbers) | 430 | 0.721 [0.678, 0.774] |
+| the 9 acoustic cues of the cue model only | 430 | 0.613 [0.555, 0.675] |
+| v7 on utterances with no filler, hedge or final function word | 135 | 0.724 |
+| v7 on utterances that end in a function word | 148 | 0.895 |
+
+- **Much of the skill is lexical.** Four word counts reach 0.72. The network adds 0.096 [0.035, 0.142] to them (paired), but without such words
+  in the utterance it falls to 0.72. Statements that it "mainly listens" were too strong and are corrected.
+- **The folds are by session, not by speaker.** 59 % of the 430 tags are from people who are also in the training folds, in another session. This
+  does not visibly raise the score: 0.798 on people seen in training, 0.838 on unseen ones.
+- **The tags are not a random sample.** Some were chosen by text and prosody rules and by active learning, so none of these figures is that of
+  random dialogue.
+- **Radio and podcasts: the true figure is not known.** On 174 podcast and radio clips v3 reaches 0.888, but 44 of these clips were chosen by the
+  model's own score. On the 58 drawn at random (15 uncertain) it is 0.695 [0.53, 0.84]; on the random half of the interview test it was 0.91
+  [0.79, 0.99] (39 clips; both intervals resample clips). Both sets are too small.
+- **v7 against v6** on the dialogue tags is +0.019 [0.002, 0.036]; v7 and v7_tags cannot be told apart [−0.009, 0.019]. All of this rests on one
+  set of three seeds.
+- **A leak in the weak labels.** On the Swedish quiz games they include the score of CertNet v6, which was trained on all dialogue and interview tags,
+  also those of the test folds. So the statement that section 6's figures come from recordings the model never trained on does not hold in full for
+  v7. The gain of v7 over v7_tags, which has no weak labels, is 0.005, so the harm is small.
+- **The labels.** The same listener on hidden repeats, three classes: 8 of 15 the same in the interviews (κ 0.34), 6 of 12 in podcasts (κ 0.05).
+  There is no second listener.
+
+**The curve is not a word label.** It is trained towards the label of the *utterance*, so it says how uncertain the speech has sounded so far, not that a
+given word is uncertain. The listener marked the words that sounded uncertain in 191 podcast and radio clips (3,251 words, 130 speakers); inside
+uncertain clips the curve finds those words at AUC 0.57, where 0.5 is chance. The marks themselves are unstable: 59 % the same on repeats (κ 0.27,
+234 words).
+
+**Word levels built on the curve: tried, and not reliable.** For speech synthesis the lab built a five-step certainty level per word, in non-public
+code: a logistic regression on the curve, wording, position, prosody and turn-taking cues, fitted on the 191 clips; what the text predicts and the
+speaker's mean were subtracted. It should not be copied:
+
+- *It depends on which clips it was fitted on.* Two versions fitted on separate halves of the speakers correlate at 0.77 [0.61, 0.90], and at 0.36
+  [−0.06, 0.74] for words without a curve. Of the words in the outer 7 % of the scale, 47 % and 37 % keep their level.
+- *It depends on the length of the unit.* The regression was fitted on clips of at most 30 words and applied to units of up to several hundred. Among
+  words with a curve, 32.6 % were called "certain" (level 5) in units of 120–299 words and 69.9 % in units of 300 or more, against 7–14 % in
+  shorter ones; without a curve, 45.1 % were called "uncertain" (level 1) at 120–299 words against 3.5–4.8 % at 10–64.
+- *The length fix failed its test.* Capping the length at 30 words halved the false "uncertain" extreme in units of 120 words or more (22.8 → 11.4 %), but
+  the shares of the two extreme levels still differed by 4.3 and 6.9 points between unit lengths, where the rule set in advance allowed 2.
+- *Fitting on dialogue only failed too.* The shares of the two extreme levels still differed by 4.7 and 7.1 points between words with and without a curve
+  (allowed: 2). Agreement with the listener's marks did not improve (0.716 → 0.720 for uncertain against all other words, +0.004 [−0.004, 0.011]).
+- *It mixes several things.* Before a pause it partly repeats the turn-taking cue: where that cue says hold, 34.1 % of the words are "uncertain" and 3.7 %
+  "certain"; where it says yield, 10.4 % and 27.7 %.
+
+The package is not affected by the length error: it has no word levels, and it splits utterances at 40 words or 20 s as in training. Whether the
+package's own probabilities depend on utterance length within that range has not been measured.
+
+**Not a hesitation detector.** On 334 dialogue utterances (70 speakers), three groups of cues were compared, folds by speaker: disfluency (fillers,
+repeats, pauses after function words, lengthening) 0.510 [0.441, 0.575], prosody 0.622 [0.561, 0.690], wording 0.724 [0.686, 0.769], all three 0.758
+[0.715, 0.800]; CertNet v7 on the same utterances 0.820 [0.771, 0.872]. The group scores are nearly uncorrelated (−0.01 to 0.26). Hesitations do point to
+uncertainty when they occur (74 % of the utterances with a filler were tagged uncertain, against 58 % overall), but they are rare, and only 22 % of the
+words marked uncertain are at or next to one. So a high P(uncertain) does not mean that the speaker hesitates, and a hesitation may leave it
+unchanged. To find hesitations, look for them directly.
+
+**Not a test of knowledge.** In the quiz game (15 players, 520 proposals) fillers do not go with worse guesses (AUC 0.446 [0.404, 0.484]), nor do hedges
+(0.530). On the 59 proposals tagged by ear, sounding uncertain did not go with a worse guess either (0.46).
+
+**Mixed recordings.** The TAIL token covers the 1.2 s after the last word and is cut only at the same speaker's next word. When both speakers are on one
+channel it also hears the other person: in at least 7,470 of 14,775 podcast utterances checked, there was other speech in it. Its effect on the score is
+not known. Use a channel per speaker where there is one.
+
+**What would help.** More audio labelled by the model itself adds no new information. Missing are a random sample of dialogue tagged by ear, and a second
+listener.
+
 ## 7. Limitations
 
 - One listener's labels; the model learns that listener's percept, and the labels are noisy (above).
+- The accuracy on random dialogue, radio or podcast speech is not known: the tags were partly chosen by rules and models, and the random samples are
+  small (section 6.2). The folds are by session, so most speakers are in both training and test.
+- The score rests to a large part on words (hedges, final function words, fillers), so errors in the transcript change it.
+- The curve is trained on utterance labels. It does not show which word is uncertain, and neither the curve nor the label is a hesitation label.
+- With two speakers on one channel, the 1.2 s after the last word may hold the other speaker.
 - Trained on face-to-face dialogue (close-talk), radio interviews and a far-field quiz game; other speech styles are untested. English
   is supported only as far as the quiz game's English tags go (AUC 0.55–0.60): Tvek is a Swedish model.
 - The prosody is normalised per speaker over the utterances given, so short inputs (fewer than ~10 utterances) are unreliable.
